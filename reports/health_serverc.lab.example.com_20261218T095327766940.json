@@ -1,0 +1,35 @@
+{
+    "host": "serverc.lab.example.com",
+    "os": "RedHat",
+    "os_version": "10.0",
+    "services": {
+        "mariadb": {
+            "functional": true,
+            "installed": true,
+            "log_evidence": true,
+            "package": "mariadb-server",
+            "reason": "All mandatory checks passed",
+            "running": true,
+            "status": "PASS"
+        },
+        "nginx": {
+            "functional": true,
+            "installed": true,
+            "log_evidence": true,
+            "package": "nginx",
+            "reason": "All mandatory checks passed",
+            "running": true,
+            "status": "PASS"
+        },
+        "sshd": {
+            "functional": true,
+            "installed": true,
+            "log_evidence": false,
+            "package": "openssh-server",
+            "reason": "All mandatory checks passed",
+            "running": true,
+            "status": "PASS"
+        }
+    },
+    "timestamp": "2026-12-18T09:53:27Z"
+}
