@@ -1,0 +1,191 @@
+---
+# -------------------------------------------------
+# Generate timestamp
+# --------------------------------------------------
+
+- name: Generate report timestamp
+  ansible.builtin.set_fact:
+    health_timestamp: "{{ now(utc=true).strftime('%Y-%m-%dT%H:%M:%SZ') }}"
+    health_file_timestamp: "{{ now(utc=true).strftime('%Y%m%dT%H%M%S%f') }}"
+
+# --------------------------------------------------
+# Initialize report
+# --------------------------------------------------
+
+- name: Initialize service report
+  ansible.builtin.set_fact:
+    service_report: {}
+
+# --------------------------------------------------
+# Collect service health information
+# --------------------------------------------------
+
+- name: Build report for configured services
+  ansible.builtin.set_fact:
+    service_report: >-
+      {{
+        service_report | combine({
+          item.1: {
+            'package': item.0,
+
+            'installed': (
+              item.0 in ansible_facts['packages']
+            ),
+
+            'running': (
+              ansible_facts['services'].get(
+                item.1 + '.service', {}
+              ).get('state', 'unknown') == 'running'
+            ),
+
+            'functional': (
+              (nginx_health.status | default(0) == 200)
+              if item.1 == 'nginx'
+              else (
+                (database_health.rc | default(1) == 0)
+                and
+                ((database_health.stdout | default('') | trim) == '1')
+              )
+              if item.1 == 'mariadb'
+              else (
+                not (ssh_health.failed | default(true))
+              )
+              if item.1 in ['ssh', 'sshd']
+              else false
+            ),
+
+            'log_evidence': (
+              (
+                (nginx_log_request.status | default(0) == 200)
+                and
+                (nginx_log_result.rc | default(1) == 0)
+              )
+              if item.1 == 'nginx'
+              else (
+                (mariadb_test_query.rc | default(1) == 0)
+                and
+                (mariadb_log_result.rc | default(1) == 0)
+              )
+              if item.1 == 'mariadb'
+              else (
+                ssh_log_verified | default(false) | bool
+              )
+              if item.1 in ['ssh', 'sshd']
+              else false
+            )
+          }
+        })
+      }}
+  loop: "{{ service_packages | zip(service_names) | list }}"
+
+
+
+# --------------------------------------------------
+# Calculate PASS / FAIL status
+# --------------------------------------------------
+
+- name: Calculate service health status
+  ansible.builtin.set_fact:
+    service_report: >-
+      {{
+        service_report | combine({
+          item.key: {
+            'status': (
+              'PASS'
+              if (
+                item.value.installed | bool
+                and item.value.running | bool
+                and item.value.functional | bool
+                and (
+                  item.key in ['ssh', 'sshd']
+                  or (item.value.log_evidence | bool)
+              )
+              else 'FAIL'
+            ),
+
+            'reason': (
+              'All required checks passed'
+              if (
+                item.value.installed | bool
+                and item.value.running | bool
+                and item.value.functional | bool
+                and (
+                  item.key in ['ssh', 'sshd']
+                  or (item.value.log_evidence | bool)
+              )
+              else (
+                'Package not installed'
+                if not (item.value.installed | bool)
+                else 'Service not running'
+                if not (item.value.running | bool)
+                else 'Functional test failed'
+                if not (item.value.functional | bool)
+                else 'Fresh log evidence not verified'
+              )
+            )
+          }
+        }, recursive=true)
+      }}
+  loop: "{{ service_report | dict2items }}"
+
+# --------------------------------------------------
+# Build final JSON report
+# --------------------------------------------------
+
+- name: Build final health report
+  ansible.builtin.set_fact:
+    health_report:
+      timestamp: "{{ health_timestamp }}"
+      host: "{{ inventory_hostname }}"
+      os: "{{ ansible_distribution }}"
+      os_version: "{{ ansible_distribution_version }}"
+      services: "{{ service_report }}"
+
+# --------------------------------------------------
+# Create reports directory on controller
+# --------------------------------------------------
+
+- name: Create reports directory on controller
+  ansible.builtin.file:
+    path: /home/student/lab/reports
+    state: directory
+    mode: '0750'
+  delegate_to: localhost
+  become: false
+
+# --------------------------------------------------
+# Save JSON report on controller
+# --------------------------------------------------
+
+- name: Save JSON health report
+  ansible.builtin.copy:
+    content: "{{ health_report | to_nice_json }}"
+    dest: "/home/student/lab/reports/health_{{ inventory_hostname }}_{{ health_file_timestamp }}.json"
+    mode: '0640'
+  delegate_to: localhost
+  become: false
+
+# --------------------------------------------------
+# Display report summary
+# --------------------------------------------------
+
+- name: Display service health summary
+  ansible.builtin.debug:
+    msg:
+      host: "{{ inventory_hostname }}"
+      timestamp: "{{ health_timestamp }}"
+      services: "{{ service_report }}"
+
+# --------------------------------------------------
+# Return failure if any health check fails
+# --------------------------------------------------
+- name: Fail playbook when required health checks fail
+  ansible.builtin.assert:
+    that:
+      - item.value.status == 'PASS'
+    fail_msg: >-
+      Service {{ item.key }} failed:
+      {{ item.value.reason }}
+    success_msg: >-
+      Service {{ item.key }} passed all checks
+  loop: "{{ service_report | dict2items }}"

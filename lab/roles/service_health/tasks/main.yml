@@ -1,0 +1,33 @@
+---
+- name: Map OS family to variable file
+  ansible.builtin.set_fact:
+    os_vars_file: "{{ os_vars_map[ansible_facts['os_family']] }}"
+  vars:
+    os_vars_map:
+      Debian: debian.yml
+      RedHat: rhel.yml
+
+- name: Load OS-specific variables
+  ansible.builtin.include_vars:
+    file: "{{ os_vars_file }}"
+
+- name: Check installed packages
+  ansible.builtin.import_tasks: packages.yml
+
+- name: Check service status
+  ansible.builtin.import_tasks: services.yml
+
+- name: Perform functional checks
+  ansible.builtin.import_tasks: functional.yml
+
+- name: Check service logs
+  ansible.builtin.import_tasks: logs.yml
+
+- name: Check Mariadb logs
+  ansible.builtin.import_tasks: mariadb.yml
+
+- name: Check SSH logs
+  ansible.builtin.import_tasks: ssh.yml
+
+- name: Generate JSON health report
+  ansible.builtin.import_tasks: report.yml

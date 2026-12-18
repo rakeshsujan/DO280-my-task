@@ -1,0 +1,6 @@
+---
+- name: Install the packages
+  ansible.builtin.package:
+    name: "{{ item }}"
+    state: present
+  loop: "{{ service_packages }}"
