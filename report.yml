@@ -1,0 +1,254 @@
+---
+# --------------------------------------------------
+# Generate report timestamp
+# --------------------------------------------------
+
+- name: Generate report timestamp
+  ansible.builtin.set_fact:
+    health_timestamp: "{{ now(utc=true).strftime('%Y-%m-%dT%H:%M:%SZ') }}"
+    health_file_timestamp: "{{ now(utc=true).strftime('%Y%m%dT%H%M%S%f') }}"
+
+
+# --------------------------------------------------
+# Initialize service report
+# --------------------------------------------------
+
+- name: Initialize service report
+  ansible.builtin.set_fact:
+    service_report: {}
+
+
+# --------------------------------------------------
+# Collect service health information
+# --------------------------------------------------
+
+- name: Build report for configured services
+  ansible.builtin.set_fact:
+    service_report: >-
+      {{
+        service_report | combine({
+          item.1: {
+            'package': item.0,
+            'installed': package_ok | bool,
+            'running': running_ok | bool,
+            'functional': functional_ok | bool,
+            'log_evidence': log_ok | bool
+          }
+        })
+      }}
+
+  vars:
+
+    package_ok: >-
+      {{
+        item.0 in ansible_facts['packages']
+      }}
+
+    running_ok: >-
+      {{
+        (package_ok | bool)
+        and
+        (
+          ansible_facts['services'].get(
+            item.1 + '.service', {}
+          ).get('state', 'unknown') == 'running'
+        )
+      }}
+
+    functional_ok: >-
+      {{
+        false
+        if not (package_ok | bool)
+        or not (running_ok | bool)
+
+        else (
+          (nginx_health.status | default(0) == 200)
+          and not (nginx_health.skipped | default(false))
+        )
+        if item.1 == 'nginx'
+
+        else (
+          (database_health.rc | default(1) == 0)
+          and
+          ((database_health.stdout | default('') | trim) == '1')
+          and not (database_health.skipped | default(false))
+        )
+        if item.1 == 'mariadb'
+
+        else (
+          not (ssh_health.failed | default(true))
+          and not (ssh_health.skipped | default(false))
+        )
+        if item.1 in ['ssh', 'sshd']
+
+        else false
+      }}
+
+    log_ok: >-
+      {{
+        false
+        if not (package_ok | bool)
+        or not (running_ok | bool)
+
+        else (
+          (nginx_log_request.status | default(0) == 200)
+          and
+          (nginx_log_result.rc | default(1) == 0)
+          and not (nginx_log_result.skipped | default(false))
+        )
+        if item.1 == 'nginx'
+
+        else (
+          (mariadb_test_query.rc | default(1) == 0)
+          and
+          (mariadb_log_result.rc | default(1) == 0)
+          and not (mariadb_log_result.skipped | default(false))
+        )
+        if item.1 == 'mariadb'
+
+        else (
+          ssh_log_verified | default(false) | bool
+        )
+        if item.1 in ['ssh', 'sshd']
+
+        else false
+      }}
+
+  loop: "{{ service_packages | zip(service_names) | list }}"
+
+  loop_control:
+    label: "{{ item.1 }}"
+
+
+# --------------------------------------------------
+# Calculate service health status
+# --------------------------------------------------
+
+- name: Calculate service health status
+  ansible.builtin.set_fact:
+    service_report: >-
+      {{
+        service_report | combine({
+          item.key: {
+            'status': service_status,
+            'reason': service_reason
+          }
+        }, recursive=true)
+      }}
+
+  vars:
+
+    failed_checks: >-
+      {{
+        ([] if (item.value.installed | bool)
+            else ['Package not installed'])
+        +
+        ([] if (item.value.running | bool)
+            else ['Service not running'])
+        +
+        ([] if (item.value.functional | bool)
+            else ['Functional test failed'])
+        +
+        ([] if (
+          item.key in ['ssh', 'sshd']
+          or (item.value.log_evidence | bool)
+        ) else ['Fresh log evidence not verified'])
+      }}
+
+    service_status: >-
+      {{
+        'NOT INSTALLED'
+        if not (item.value.installed | bool)
+        else (
+          'FAIL'
+          if (failed_checks | length > 0)
+          else 'PASS'
+        )
+      }}
+
+    service_reason: >-
+      {{
+        'Package not installed; further checks skipped'
+        if not (item.value.installed | bool)
+        else (
+          failed_checks | join('; ')
+          if (failed_checks | length > 0)
+          else 'All mandatory checks passed'
+        )
+      }}
+
+  loop: "{{ service_report | dict2items }}"
+
+  loop_control:
+    label: "{{ item.key }}"
+
+
+# --------------------------------------------------
+# Build final health report
+# --------------------------------------------------
+
+- name: Build final health report
+  ansible.builtin.set_fact:
+    health_report:
+      timestamp: "{{ health_timestamp }}"
+      host: "{{ inventory_hostname }}"
+      os: "{{ ansible_distribution }}"
+      os_version: "{{ ansible_distribution_version }}"
+      services: "{{ service_report }}"
+
+
+# --------------------------------------------------
+# Create reports directory on controller
+# --------------------------------------------------
+
+- name: Create reports directory on controller
+  ansible.builtin.file:
+    path: /home/student/lab/reports
+    state: directory
+    mode: '0750'
+  delegate_to: localhost
+  become: false
+
+
+# --------------------------------------------------
+# Save JSON health report
+# --------------------------------------------------
+
+- name: Save JSON health report
+  ansible.builtin.copy:
+    content: "{{ health_report | to_nice_json }}"
+    dest: "/home/student/lab/reports/health_{{ inventory_hostname }}_{{ health_file_timestamp }}.json"
+    mode: '0640'
+  delegate_to: localhost
+  become: false
+
+
+# --------------------------------------------------
+# Display health report
+# --------------------------------------------------
+
+- name: Display service health summary
+  ansible.builtin.debug:
+    var: health_report
+
+
+# --------------------------------------------------
+# Fail when mandatory checks fail
+# --------------------------------------------------
+
+- name: Fail playbook when required health checks fail
+  ansible.builtin.assert:
+    that:
+      - item.value.status == 'PASS'
+
+    fail_msg: >-
+      Service {{ item.key }} failed:
+      {{ item.value.reason }}
+
+    success_msg: >-
+      Service {{ item.key }} passed all mandatory checks
+
+  loop: "{{ service_report | dict2items }}"
+
+  loop_control:
+    label: "{{ item.key }}"
