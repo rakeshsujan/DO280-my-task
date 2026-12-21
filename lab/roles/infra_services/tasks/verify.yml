@@ -1,0 +1,176 @@
+---
+# ==================================================
+# Playbook A - Deployment Verification
+# ==================================================
+
+# --------------------------------------------------
+# 1. Gather package and service information
+# --------------------------------------------------
+
+- name: Gather installed package information
+  ansible.builtin.package_facts:
+    manager: auto
+
+- name: Gather service information
+  ansible.builtin.service_facts:
+
+
+# --------------------------------------------------
+# 2. Select deployed services
+# --------------------------------------------------
+
+- name: Build deployed service list
+  ansible.builtin.set_fact:
+    deployed_services: >-
+      {{
+        service_catalogue
+        | dict2items
+        | selectattr('value.deploy', 'defined')
+        | selectattr('value.deploy', 'equalto', true)
+        | list
+      }}
+
+
+# --------------------------------------------------
+# 3. Verify package installation
+# --------------------------------------------------
+
+- name: Verify deployed packages are installed
+  ansible.builtin.assert:
+    that:
+      - item.value.package in ansible_facts['packages']
+    fail_msg: >-
+      Package {{ item.value.package }} is missing
+    success_msg: >-
+      Package {{ item.value.package }} is installed
+  loop: "{{ deployed_services }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+
+# --------------------------------------------------
+# 4. Verify service running state
+# --------------------------------------------------
+
+- name: Verify deployed services are running
+  ansible.builtin.assert:
+    that:
+      - >-
+        ansible_facts['services'].get(
+          item.value.service + '.service', {}
+        ).get('state', 'unknown') == 'running'
+    fail_msg: >-
+      Service {{ item.value.service }} is not running
+    success_msg: >-
+      Service {{ item.value.service }} is running
+  loop: "{{ deployed_services }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+
+# --------------------------------------------------
+# 5. Initialize functional and logging results
+# --------------------------------------------------
+
+- name: Initialize verification result dictionaries
+  ansible.builtin.set_fact:
+    functional_results: {}
+    log_results: {}
+
+
+# --------------------------------------------------
+# 6. Execute generic functional checks
+# --------------------------------------------------
+
+- name: Verify deployed service functionality
+  ansible.builtin.include_role:
+    name: service_health
+    tasks_from: functional_check.yml
+  loop: "{{ deployed_services }}"
+  loop_control:
+    loop_var: service_item
+    label: "{{ service_item.key }}"
+
+
+# --------------------------------------------------
+# 7. Execute generic logging checks
+# --------------------------------------------------
+
+- name: Verify deployed service logging
+  ansible.builtin.include_role:
+    name: service_health
+    tasks_from: logging_check.yml
+  loop: "{{ deployed_services }}"
+  loop_control:
+    loop_var: service_item
+    label: "{{ service_item.key }}"
+
+
+# --------------------------------------------------
+# 8. Assert functional verification
+# --------------------------------------------------
+
+- name: Assert deployed service functionality
+  ansible.builtin.assert:
+    that:
+      - functional_results[item.key] | bool
+    fail_msg: >-
+      Functional verification FAILED for {{ item.key }}
+    success_msg: >-
+      Functional verification PASSED for {{ item.key }}
+  loop: "{{ deployed_services }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+
+# --------------------------------------------------
+# 9. Assert mandatory logging verification
+# --------------------------------------------------
+
+- name: Assert mandatory logging verification
+  ansible.builtin.assert:
+    that:
+      - log_results[item.key] | bool
+    fail_msg: >-
+      Mandatory logging verification FAILED for {{ item.key }}
+    success_msg: >-
+      Mandatory logging verification PASSED for {{ item.key }}
+  loop: "{{ deployed_services }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when:
+    - item.value.logging.mandatory | default(true) | bool
+
+
+# --------------------------------------------------
+# 10. Display final deployment verification summary
+# --------------------------------------------------
+
+- name: Display deployment verification summary
+  ansible.builtin.debug:
+    msg:
+      service: "{{ item.key }}"
+      package: "{{ item.value.package }}"
+      service_name: "{{ item.value.service }}"
+      deployed: true
+      installed: >-
+        {{
+          item.value.package in ansible_facts['packages']
+        }}
+      running: >-
+        {{
+          ansible_facts['services'].get(
+            item.value.service + '.service', {}
+          ).get('state', 'unknown') == 'running'
+        }}
+      functional: "{{ functional_results[item.key] | bool }}"
+      logging: "{{ log_results[item.key] | bool }}"
+      logging_mandatory: >-
+        {{
+          item.value.logging.mandatory
+          | default(true)
+          | bool
+        }}
+  loop: "{{ deployed_services }}"
+  loop_control:
+    label: "{{ item.key }}"

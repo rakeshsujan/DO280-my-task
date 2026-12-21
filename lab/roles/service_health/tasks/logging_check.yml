@@ -1,0 +1,287 @@
+---
+# ==================================================
+# Initialize logging result for current service
+# ==================================================
+
+- name: Initialize current service logging result
+  ansible.builtin.set_fact:
+    log_results: >-
+      {{
+        log_results | combine({
+          service_item.key: false
+        })
+      }}
+
+
+# ==================================================
+# Validate logging configuration
+# ==================================================
+
+- name: Validate configured logging type
+  ansible.builtin.assert:
+    that:
+      - service_item.value.logging.type in
+        ['access_log', 'query_log', 'journald']
+
+      - service_item.value.logging.freshness_seconds | int > 0
+
+      - service_item.value.logging.path is defined
+        or service_item.value.logging.type == 'journald'
+
+      - service_item.value.logging.command is defined
+        or service_item.value.logging.type != 'query_log'
+
+      - service_item.value.logging.unit is defined
+        or service_item.value.logging.type != 'journald'
+
+    fail_msg: >-
+      Invalid logging configuration for
+      {{ service_item.key }}
+
+
+# ==================================================
+# Check package and service prerequisites
+# ==================================================
+
+- name: Determine whether logging checks can execute
+  ansible.builtin.set_fact:
+    logging_check_allowed: >-
+      {{
+        (
+          service_item.value.package
+          in ansible_facts['packages']
+        )
+        and
+        (
+          ansible_facts['services'].get(
+            service_item.value.service + '.service',
+            {}
+          ).get('state', 'unknown') == 'running'
+        )
+      }}
+
+# ==================================================
+# Check configured log-file availability
+# ==================================================
+
+- name: Initialize log-file availability
+  ansible.builtin.set_fact:
+    current_log_file_available: false
+
+- name: Check configured log-file availability
+  ansible.builtin.stat:
+    path: "{{ service_item.value.logging.path }}"
+  register: current_log_file_stat
+  when:
+    - logging_check_allowed | bool
+    - service_item.value.logging.type in ['access_log', 'query_log']
+
+- name: Store log-file availability
+  ansible.builtin.set_fact:
+    current_log_file_available: >-
+      {{
+        current_log_file_stat.stat.exists | default(false)
+        and
+        current_log_file_stat.stat.isreg | default(false)
+      }}
+  when:
+    - logging_check_allowed | bool
+    - service_item.value.logging.type in ['access_log', 'query_log']
+
+# ==================================================
+# Execute logging checks
+# ==================================================
+
+- name: Verify configured service logging
+  when:
+    - logging_check_allowed | bool
+    - >-
+      service_item.value.logging.type == 'journald'
+      or current_log_file_available | bool
+  
+  block:
+
+    # ----------------------------------------------
+    # Generate unique event identifier
+    # ----------------------------------------------
+
+    - name: Generate unique logging check identifier
+      ansible.builtin.set_fact:
+        current_log_check_id: >-
+          ansible-health-{{ service_item.key }}-{{
+            now(utc=true).strftime('%Y%m%d%H%M%S%f')
+          }}
+
+
+    # ----------------------------------------------
+    # HTTP access-log verification
+    # ----------------------------------------------
+
+    - name: Generate HTTP logging event
+      ansible.builtin.uri:
+        url: "{{ service_item.value.health.url }}{{ '&' if '?' in service_item.value.health.url else '?' }}health_check={{ current_log_check_id }}"
+        method: GET
+        status_code: "{{ service_item.value.health.expected_status | default(200) | int }}"
+        timeout: "{{ health_timeout | default(5) | int }}"
+
+      register: current_http_log_request
+      changed_when: false
+      failed_when: false
+
+      when:
+        - service_item.value.logging.type == 'access_log'
+
+
+    - name: Search configured HTTP access log
+      ansible.builtin.command:
+        argv:
+          - grep
+          - -F
+          - -m
+          - "1"
+          - "{{ current_log_check_id }}"
+          - "{{ service_item.value.logging.path }}"
+
+      register: current_access_log_result
+      changed_when: false
+      failed_when: false
+
+      retries: "{{ [1, ((service_item.value.logging.freshness_seconds | int) // 2)] | max }}"
+      delay: 2
+
+      until: current_access_log_result.rc == 0
+
+      when:
+        - service_item.value.logging.type == 'access_log'
+        - not (current_http_log_request.skipped | default(false))
+        - not (current_http_log_request.failed | default(true))
+        - >-
+          (current_http_log_request.status | default(0) | int)
+          ==
+          (service_item.value.health.expected_status | default(200) | int)
+
+
+    # ----------------------------------------------
+    # Database query-log verification
+    # ----------------------------------------------
+
+    - name: Generate safe database logging event
+      ansible.builtin.command:
+        argv: >-
+          {{
+            service_item.value.logging.command
+            +
+            ["SELECT '" ~ current_log_check_id ~ "';"]
+          }}
+
+      register: current_query_log_request
+      changed_when: false
+      failed_when: false
+
+      when:
+        - service_item.value.logging.type == 'query_log'
+
+
+    - name: Search configured database query log
+      ansible.builtin.command:
+        argv:
+          - grep
+          - -F
+          - -m
+          - "1"
+          - "{{ current_log_check_id }}"
+          - "{{ service_item.value.logging.path }}"
+
+      register: current_query_log_result
+      changed_when: false
+      failed_when: false
+
+      retries: "{{ [1, ((service_item.value.logging.freshness_seconds | int) // 2)] | max }}"
+      delay: 2
+
+      until: current_query_log_result.rc == 0
+
+      when:
+        - service_item.value.logging.type == 'query_log'
+        - not (current_query_log_request.skipped | default(false))
+        - current_query_log_request.rc | default(1) | int == 0
+
+
+    # ----------------------------------------------
+    # Journald inspection
+    # ----------------------------------------------
+
+    - name: Inspect configured systemd journal
+      ansible.builtin.command:
+        argv:
+          - journalctl
+          - -u
+          - "{{ service_item.value.logging.unit }}"
+          - --since
+          - "{{ service_item.value.logging.freshness_seconds }} seconds ago"
+          - --no-pager
+
+      register: current_journal_result
+      changed_when: false
+      failed_when: false
+
+      when:
+        - service_item.value.logging.type == 'journald'
+
+
+    # ----------------------------------------------
+    # Store logging verification result
+    # ----------------------------------------------
+
+    - name: Store current service logging result
+      ansible.builtin.set_fact:
+        log_results: >-
+          {{
+            log_results | combine({
+              service_item.key: (
+                (
+                  (
+                    (current_http_log_request.status | default(0) | int)
+                    ==
+                    (service_item.value.health.expected_status | default(200) | int)
+                  )
+                  and
+                  not (current_http_log_request.failed | default(true))
+                  and
+                  not (current_http_log_request.skipped | default(false))
+                  and
+                  ((current_access_log_result.rc | default(1) | int) == 0)
+                  and
+                  not (current_access_log_result.skipped | default(false))
+                )
+                if service_item.value.logging.type == 'access_log'
+
+                else (
+                  ((current_query_log_request.rc | default(1) | int) == 0)
+                  and
+                  not (current_query_log_request.skipped | default(false))
+                  and
+                  ((current_query_log_result.rc | default(1) | int) == 0)
+                  and
+                  not (current_query_log_result.skipped | default(false))
+                )
+                if service_item.value.logging.type == 'query_log'
+
+                else false
+              )
+            })
+          }}
+
+
+# ==================================================
+# Display logging verification result
+# ==================================================
+
+- name: Display configured service logging result
+  ansible.builtin.debug:
+    msg:
+      service: "{{ service_item.key }}"
+      logging_type: "{{ service_item.value.logging.type }}"
+      check_executed: "{{ logging_check_allowed | bool }}"
+      log_verified: "{{ log_results[service_item.key] | bool }}"
+      mandatory: "{{ service_item.value.logging.mandatory | default(true) | bool }}"

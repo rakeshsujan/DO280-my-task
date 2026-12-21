@@ -1,0 +1,41 @@
+---
+- name: Generate unique health-check identifier
+  ansible.builtin.set_fact:
+    health_check_id: "ansible-health-{{ now(utc=true).strftime('%Y%m%d%H%M%S%f') }}"
+
+- name: Generate HTTP request for log verification
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ nginx_port }}/?health_check={{ health_check_id }}"
+    method: GET
+    status_code: 200
+    timeout: "{{ health_timeout }}"
+  register: nginx_log_request
+  failed_when: false
+  changed_when: false
+  when:
+    - "'nginx' in ansible_facts['packages']"
+    - "ansible_facts['services'].get('nginx.service', {}).get('state') == 'running'"
+
+
+- name: Search NGINX access log for the health-check request
+  ansible.builtin.command:
+    argv:
+      - grep
+      - -F
+      - "{{ health_check_id }}"
+      - /var/log/nginx/access.log
+  register: nginx_log_result
+  changed_when: false
+  failed_when: false
+  retries: 6
+  delay: 10
+  until: nginx_log_result.rc == 0
+
+- name: Evaluate NGINX log freshness
+  ansible.builtin.set_fact:
+    nginx_log_verified: >-
+      {{
+        (nginx_log_request.status | default(0) == 200)
+        and
+        (nginx_log_result.rc | default(1) == 0)
+      }}

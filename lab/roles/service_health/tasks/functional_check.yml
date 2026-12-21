@@ -1,0 +1,218 @@
+---
+# ==================================================
+# Initialize functional result
+# ==================================================
+
+- name: Initialize current service functional result
+  ansible.builtin.set_fact:
+    functional_results: >-
+      {{
+        functional_results | combine({
+          service_item.key: false
+        })
+      }}
+
+
+# ==================================================
+# Validate health-check configuration
+# ==================================================
+
+- name: Validate configured health-check type
+  ansible.builtin.assert:
+    that:
+      - service_item.value.health.type in ['http', 'command', 'tcp']
+    fail_msg: >-
+      Unsupported health-check type for {{ service_item.key }}:
+      {{ service_item.value.health.type }}
+
+
+- name: Validate command verification mode
+  ansible.builtin.assert:
+    that:
+      - service_item.value.health.validation | default('exact_output') in
+        ['exit_code', 'exact_output', 'contains']
+      - >-
+        (service_item.value.health.validation | default('exact_output'))
+        not in ['exact_output', 'contains']
+        or
+        (
+          service_item.value.health.expected_output is defined
+        )
+      - >-
+        (service_item.value.health.validation | default('exact_output'))
+        != 'contains'
+        or
+        (
+          service_item.value.health.expected_output
+          | default('') | length > 0
+        )
+    fail_msg: >-
+      Invalid command verification configuration for
+      {{ service_item.key }}
+  when:
+    - service_item.value.health.type == 'command'
+
+
+# ==================================================
+# Determine whether functional checks can execute
+# ==================================================
+
+- name: Determine functional-check prerequisites
+  ansible.builtin.set_fact:
+    functional_check_allowed: >-
+      {{
+        (
+          service_item.value.package
+          in ansible_facts['packages']
+        )
+        and
+        (
+          ansible_facts['services'].get(
+            service_item.value.service + '.service',
+            {}
+          ).get('state', 'unknown') == 'running'
+        )
+      }}
+
+
+# ==================================================
+# Execute HTTP functional check
+# ==================================================
+
+- name: Check configured HTTP endpoint
+  ansible.builtin.uri:
+    url: "{{ service_item.value.health.url }}"
+    method: GET
+    status_code: "{{ service_item.value.health.expected_status | default(200) | int }}"
+    timeout: "{{ health_timeout | default(5) | int }}"
+
+  register: functional_http_result
+  failed_when: false
+  changed_when: false
+
+  when:
+    - functional_check_allowed | bool
+    - service_item.value.health.type == 'http'
+
+
+# ==================================================
+# Execute command functional check
+# ==================================================
+
+- name: Check configured command functionality
+  ansible.builtin.command:
+    argv: "{{ service_item.value.health.argv }}"
+
+  register: functional_command_result
+  failed_when: false
+  changed_when: false
+
+  when:
+    - functional_check_allowed | bool
+    - service_item.value.health.type == 'command'
+
+
+# ==================================================
+# Execute TCP functional check
+# ==================================================
+
+- name: Check configured TCP port
+  ansible.builtin.wait_for:
+    host: "{{ service_item.value.health.host | default('127.0.0.1') }}"
+    port: "{{ service_item.value.health.port | int }}"
+    state: started
+    timeout: "{{ health_timeout | default(5) | int }}"
+
+  register: functional_tcp_result
+  failed_when: false
+  changed_when: false
+
+  when:
+    - functional_check_allowed | bool
+    - service_item.value.health.type == 'tcp'
+
+
+# ==================================================
+# Store functional result
+# ==================================================
+
+- name: Store functional result for current service
+  ansible.builtin.set_fact:
+    functional_results: >-
+      {{
+        functional_results | combine({
+          service_item.key: (
+            (
+              (
+                (functional_http_result.status | default(0) | int)
+                ==
+                (service_item.value.health.expected_status | default(200) | int)
+              )
+              and not (functional_http_result.failed | default(true))
+              and not (functional_http_result.skipped | default(false))
+            )
+            if service_item.value.health.type == 'http'
+
+            else (
+              (
+                (functional_command_result.rc | default(-1) | int)
+                ==
+                (service_item.value.health.expected_rc | default(0) | int)
+              )
+              and not (functional_command_result.skipped | default(false))
+              and (
+                (
+                  service_item.value.health.validation
+                  | default('exact_output')
+                ) == 'exit_code'
+
+                or (
+                  (
+                    service_item.value.health.validation
+                    | default('exact_output')
+                  ) == 'exact_output'
+                  and (
+                    (functional_command_result.stdout | default('') | trim)
+                    ==
+                    (service_item.value.health.expected_output | default('') | trim)
+                  )
+                )
+
+                or (
+                  (
+                    service_item.value.health.validation
+                    | default('exact_output')
+                  ) == 'contains'
+                  and (
+                    service_item.value.health.expected_output | default('')
+                    in
+                    (functional_command_result.stdout | default(''))
+                  )
+                )
+              )
+            )
+            if service_item.value.health.type == 'command'
+
+            else (
+              not (functional_tcp_result.failed | default(true))
+              and not (functional_tcp_result.skipped | default(false))
+            )
+            if service_item.value.health.type == 'tcp'
+
+            else false
+          )
+        })
+      }}
+
+
+# ==================================================
+# Display functional result
+# ==================================================
+
+- name: Display configured functional result
+  ansible.builtin.debug:
+    msg:
+      service: "{{ service_item.key }}"
+      health_type: "{{ service_item.value.health.type }}"
+      check_executed: "{{ functional_check_allowed | bool }}"
+      functional: "{{ functional_results[service_item.key] | bool }}"

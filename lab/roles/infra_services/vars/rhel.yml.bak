@@ -1,0 +1,21 @@
+---
+service_catalogue:
+  nginx:
+    package: nginx
+    service: nginx
+    deploy: true
+
+  mariadb:
+    package: mariadb-server
+    service: mariadb
+    deploy: true
+
+  openssh:
+    package: openssh-server
+    service: sshd
+    deploy: true
+
+  chronyd:
+    package: chrony
+    service: chronyd
+    deploy: false

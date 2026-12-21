@@ -1,0 +1,11 @@
+---
+- name: Initialize functional check results
+  ansible.builtin.set_fact:
+    functional_results: {}
+
+- name: Execute configured functional checks
+  ansible.builtin.include_tasks: functional_check.yml
+  loop: "{{ service_catalogue | dict2items }}"
+  loop_control:
+    loop_var: service_item
+    label: "{{ service_item.key }}"

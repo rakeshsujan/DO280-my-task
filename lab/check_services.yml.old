@@ -1,0 +1,5 @@
+---
+- name: Check Linux infrastructure services
+  hosts: debain
+  roles:
+    - service_health

@@ -1,0 +1,97 @@
+---
+- name: Initialize current service functional result
+  ansible.builtin.set_fact:
+    functional_results: >-
+      {{
+        functional_results | combine({
+          service_item.key: false
+        })
+      }}
+
+- name: Verify configured functional check type
+  ansible.builtin.assert:
+    that:
+      - service_item.value.health.type in ['http', 'command', 'tcp']
+    fail_msg: >-
+      Unsupported health check type for {{ service_item.key }}:
+      {{ service_item.value.health.type }}
+
+- name: Check HTTP endpoint
+  ansible.builtin.uri:
+    url: "{{ service_item.value.health.url }}"
+    method: GET
+    status_code: "{{ service_item.value.health.expected_status | default(200) | int }}"
+    timeout: "{{ health_timeout | default(5) | int }}"
+  register: functional_http_result
+  failed_when: false
+  changed_when: false
+  when:
+    - service_item.value.health.type == 'http'
+    - service_item.value.package in ansible_facts['packages']
+    - ansible_facts['services'].get(service_item.value.service + '.service', {}).get('state') == 'running'
+
+- name: Check command functionality
+  ansible.builtin.command:
+    argv: "{{ service_item.value.health.argv }}"
+  register: functional_command_result
+  failed_when: false
+  changed_when: false
+  when:
+    - service_item.value.health.type == 'command'
+    - service_item.value.package in ansible_facts['packages']
+    - ansible_facts['services'].get(service_item.value.service + '.service', {}).get('state') == 'running'
+
+- name: Check TCP port
+  ansible.builtin.wait_for:
+    host: "{{ service_item.value.health.host | default('127.0.0.1') }}"
+    port: "{{ service_item.value.health.port | int }}"
+    state: started
+    timeout: "{{ health_timeout | default(5) | int }}"
+  register: functional_tcp_result
+  failed_when: false
+  changed_when: false
+  when:
+    - service_item.value.health.type == 'tcp'
+    - service_item.value.package in ansible_facts['packages']
+    - ansible_facts['services'].get(service_item.value.service + '.service', {}).get('state') == 'running'
+
+- name: Store functional result for current service
+  ansible.builtin.set_fact:
+    functional_results: >-
+      {{
+        functional_results | combine({
+          service_item.key: (
+            (
+              (functional_http_result.status | default(0) | int)
+              ==
+              (service_item.value.health.expected_status | default(200) | int)
+              and not (functional_http_result.failed | default(true))
+              and not (functional_http_result.skipped | default(false))
+            )
+            if service_item.value.health.type == 'http'
+            else (
+              (functional_command_result.rc | default(1) | int) == 0
+              and
+              (
+                functional_command_result.stdout | default('') | trim
+              ) == (
+                service_item.value.health.expected_output | default('') | trim
+              )
+              and not (functional_command_result.skipped | default(false))
+            )
+            if service_item.value.health.type == 'command'
+            else (
+              not (functional_tcp_result.failed | default(true))
+              and not (functional_tcp_result.skipped | default(false))
+            )
+            if service_item.value.health.type == 'tcp'
+            else false
+          )
+        })
+      }}
+
+- name: Display functional result
+  ansible.builtin.debug:
+    msg:
+      service: "{{ service_item.key }}"
+      functional: "{{ functional_results[service_item.key] }}"

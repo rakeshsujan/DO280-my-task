@@ -1,0 +1,21 @@
+---
+- name: Map OS family to catalogue file
+  ansible.builtin.set_fact:
+    os_vars_file: "{{ os_vars_map[ansible_facts['os_family']] }}"
+  vars:
+    os_vars_map:
+      RedHat: rhel.yml
+      Debian: debian.yml
+
+- name: Load shared service catalogue
+  ansible.builtin.include_vars:
+    file: "{{ playbook_dir }}/service_catalogue/{{ os_vars_file }}"
+
+- name: Install infrastructure packages
+  import_tasks: install.yml
+
+- name: Configure infrastructure services
+  import_tasks: service.yml
+
+- name: Verify infrastructure services
+  import_tasks: verify.yml

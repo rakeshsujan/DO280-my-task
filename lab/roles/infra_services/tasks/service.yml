@@ -1,0 +1,11 @@
+---
+- name: Enable and start configured infrastructure services
+  ansible.builtin.service:
+    name: "{{ item.value.service }}"
+    state: started
+    enabled: true
+  loop: "{{ service_catalogue | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when:
+    - item.value.deploy | default(false) | bool

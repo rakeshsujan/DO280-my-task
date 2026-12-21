@@ -1,0 +1,12 @@
+---
+- name: Check MariaDB error log metadata
+  ansible.builtin.stat:
+    path: /var/log/mariadb/mariadb.log
+  register: mariadb_log
+
+- name: Report MariaDB error log information
+  ansible.builtin.debug:
+    msg:
+      log_exists: "{{ mariadb_log.stat.exists }}"
+      log_size: "{{ mariadb_log.stat.size | default(0) }}"
+      last_modified: "{{ mariadb_log.stat.mtime | default(0) }}"

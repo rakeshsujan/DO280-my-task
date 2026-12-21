@@ -1,0 +1,42 @@
+- name: Gather Installed packages
+  ansible.builtin.package_facts:
+    manager: auto
+
+- name: Gather service information
+  ansible.builtin.service_facts:
+
+- name: Verify packages are installed
+  ansible.builtin.assert:
+    that:
+      - item in ansible_facts['packages']
+    fail_msg: "Package {{ item }} is missing"
+  loop: "{{ service_packages }}"
+
+- name: Verify services are running
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['services'][item + '.service']['state'] == 'running'
+    fail_msg: "Service {{ item }} is not running"
+  loop: "{{ service_names }}"
+
+- name: Verify NGINX HTTP endpoint
+  ansible.builtin.uri:
+    url: http://127.0.0.1/
+    status_code: 200
+
+- name: Verify SSH port
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: 22
+    timeout: 10
+
+- name: Check NGINX access log
+  ansible.builtin.stat:
+    path: "{{ nginx_access_log }}"
+  register: nginx_log
+
+- name: Verify NGINX access log exists
+  ansible.builtin.assert:
+    that:
+      - nginx_log.stat.exists
+    fail_msg: "NGINX access log is missing"

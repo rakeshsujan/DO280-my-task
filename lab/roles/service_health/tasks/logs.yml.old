@@ -1,0 +1,10 @@
+---
+- name: Check NGINX access log
+  ansible.builtin.stat:
+    path: /var/log/nginx/access.log
+  register: nginx_log
+
+- name: Report NGINX log availability
+  ansible.builtin.debug:
+    msg:
+      log_exists: "{{ nginx_log.stat.exists }}"

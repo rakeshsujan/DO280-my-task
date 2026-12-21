@@ -1,0 +1,114 @@
+---
+# ==================================================
+# Shared RHEL Service Catalogue
+# Used by:
+#   Playbook A - infra_services
+#   Playbook B - service_health
+# ==================================================
+
+service_catalogue:
+
+  # ------------------------------------------------
+  # NGINX
+  # ------------------------------------------------
+
+  nginx:
+    package: nginx
+    service: nginx
+    deploy: true
+    install_method: package
+
+    health:
+      type: http
+      url: http://127.0.0.1:80/
+      expected_status: 200
+
+    logging:
+      type: access_log
+      path: /var/log/nginx/access.log
+      mandatory: true
+      freshness_seconds: 120
+
+
+  # ------------------------------------------------
+  # MariaDB
+  # ------------------------------------------------
+
+  mariadb:
+    package: mariadb-server
+    service: mariadb
+    deploy: true
+    install_method: package
+
+    health:
+      type: command
+      argv:
+        - mariadb
+        - --batch
+        - --skip-column-names
+        - -e
+        - SELECT 1;
+      validation: exact_output
+      expected_rc: 0
+      expected_output: "1"
+
+    logging:
+      type: query_log
+      path: /var/log/mariadb/general.log
+      command:
+        - mariadb
+        - -e
+      mandatory: false
+      freshness_seconds: 120
+
+
+  # ------------------------------------------------
+  # OpenSSH
+  # ------------------------------------------------
+
+  openssh:
+    package: openssh-server
+    service: sshd
+    deploy: true
+    install_method: package
+
+    health:
+      type: tcp
+      host: 127.0.0.1
+      port: 22
+
+    logging:
+      type: journald
+      unit: sshd
+      mandatory: false
+      freshness_seconds: 120
+
+
+  # ------------------------------------------------
+  # chronyd
+  # ------------------------------------------------
+
+  chronyd:
+    package: chrony
+    service: chronyd
+    deploy: false
+    install_method: package
+
+    health:
+      type: command
+      argv:
+        - chronyc
+        - waitsync
+        - "1"
+        - "0.1"
+        - "0"
+        - "1"
+      validation: exit_code
+      expected_rc: 0
+
+    logging:
+      type: journald
+      unit: chronyd
+      mandatory: false
+      freshness_seconds: 120
+

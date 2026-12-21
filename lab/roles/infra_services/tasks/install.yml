@@ -1,0 +1,10 @@
+---
+- name: Install configured infrastructure packages
+  ansible.builtin.package:
+    name: "{{ item.value.package }}"
+    state: present
+  loop: "{{ service_catalogue | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when:
+    - item.value.deploy | default(false) | bool

@@ -1,0 +1,17 @@
+---
+- name: Gather installed package information
+  ansible.builtin.package_facts:
+    manager: auto
+
+- name: Check configured package installation
+  ansible.builtin.debug:
+    msg:
+      service: "{{ item.key }}"
+      package: "{{ item.value.package }}"
+      installed: >-
+        {{
+          item.value.package in ansible_facts['packages']
+        }}
+  loop: "{{ service_catalogue | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"

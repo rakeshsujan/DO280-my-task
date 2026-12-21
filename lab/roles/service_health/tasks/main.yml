@@ -1,0 +1,63 @@
+---
+- name: Map OS family to catalogue file
+  ansible.builtin.set_fact:
+    os_vars_file: "{{ os_vars_map[ansible_facts['os_family']] }}"
+  vars:
+    os_vars_map:
+      RedHat: rhel.yml
+      Debian: debian.yml
+
+- name: Load shared service catalogue
+  ansible.builtin.include_vars:
+    file: "{{ playbook_dir }}/service_catalogue/{{ os_vars_file }}"
+
+# --------------------------------------------------
+# Validate service catalogue
+# --------------------------------------------------
+
+- name: Validate service catalogue is defined
+  ansible.builtin.assert:
+    that:
+      - service_catalogue is defined
+      - service_catalogue | length > 0
+    fail_msg: "Service catalogue is missing or empty."
+
+
+# --------------------------------------------------
+# Gather installed package information
+# --------------------------------------------------
+
+- name: Check installed packages
+  ansible.builtin.import_tasks: packages.yml
+
+
+# --------------------------------------------------
+# Gather service information
+# --------------------------------------------------
+
+- name: Check service status
+  ansible.builtin.import_tasks: services.yml
+
+
+# --------------------------------------------------
+# Perform catalogue-driven functional checks
+# --------------------------------------------------
+
+- name: Perform functional checks
+  ansible.builtin.import_tasks: functional.yml
+
+
+# --------------------------------------------------
+# Perform catalogue-driven logging checks
+# --------------------------------------------------
+
+- name: Verify configured service logging
+  ansible.builtin.import_tasks: logging.yml
+
+
+# --------------------------------------------------
+# Generate service health report data
+# --------------------------------------------------
+
+- name: Build service health report
+  ansible.builtin.import_tasks: report.yml
