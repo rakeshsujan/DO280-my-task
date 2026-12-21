@@ -1,5 +1,0 @@
----
-- name: Deployment of pacakge and veryfing the services
-  hosts: debain
-  roles:
-    - infra_services

@@ -1,7 +1,0 @@
----
-- name: Starting the services
-  ansible.builtin.service:
-    name: "{{ item }}"
-    state: started
-    enabled: true
-  loop: "{{ service_names }}"
