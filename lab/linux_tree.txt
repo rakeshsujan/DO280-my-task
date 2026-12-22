@@ -1,0 +1,89 @@
+[student@workstation lab]$ tree
+.
+├── @!
+├── ansible.cfg
+├── check_services.yml
+├── check_services.yml.old
+├── deploy_verify.yml
+├── inventory
+├── reports
+│   ├── health_20261221T082858064635.html
+│   ├── health_20261221T083158156262.html
+│   ├── health_20261221T083442728601.html
+│   ├── health_20261221T083846909153.html
+│   └── health_20261221T084314264188.html
+├── roles
+│   ├── infra_services
+│   │   ├── defaults
+│   │   │   └── main.yml
+│   │   ├── files
+│   │   ├── handlers
+│   │   │   └── main.yml
+│   │   ├── meta
+│   │   │   └── main.yml
+│   │   ├── README.md
+│   │   ├── tasks
+│   │   │   ├── install.yml
+│   │   │   ├── main.yml
+│   │   │   ├── service.yml
+│   │   │   ├── verify.yml
+│   │   │   └── verify.yml.bak
+│   │   ├── templates
+│   │   ├── tests
+│   │   │   ├── inventory
+│   │   │   └── test.yml
+│   │   └── vars
+│   │       ├── debian.yml
+│   │       ├── main.yml
+│   │       ├── rhel.yml
+│   │       └── rhel.yml.bak
+│   └── service_health
+│       ├── defaults
+│       │   └── main.yml
+│       ├── files
+│       ├── handlers
+│       │   └── main.yml
+│       ├── meta
+│       │   └── main.yml
+│       ├── README.md
+│       ├── tasks
+│       │   ├── functional_check.yml
+│       │   ├── functional_check.yml.bkp
+│       │   ├── functional.yml
+│       │   ├── functional.yml.bkp
+│       │   ├── logging_check.yml
+│       │   ├── logging_check.yml.bak
+│       │   ├── logging.yml
+│       │   ├── logs.yml
+│       │   ├── logs.yml.bak
+│       │   ├── logs.yml.old
+│       │   ├── main.yml
+│       │   ├── main.yml.bak
+│       │   ├── mariadb.yml
+│       │   ├── mariadb.yml.bak
+│       │   ├── mariadb.yml.old
+│       │   ├── packages.yml
+│       │   ├── report.yml
+│       │   ├── report.yml.bak
+│       │   ├── report.yml.old
+│       │   ├── services.yml
+│       │   ├── ssh.yml
+│       │   ├── ssh.yml.bak
+│       │   └── ssh.yml.yml
+│       ├── templates
+│       │   └── consolidated_health.html.j2
+│       ├── tests
+│       │   ├── inventory
+│       │   └── test.yml
+│       └── vars
+│           ├── debian.yml
+│           ├── main.yml
+│           ├── rhel.yml
+│           ├── rhel.yml.bak
+│           └── service-details.yml.old
+└── service_catalogue
+    ├── rhel.yml
+    └── rhel.yml.bak
+
+22 directories, 63 files
+[student@workstation lab]$ 
