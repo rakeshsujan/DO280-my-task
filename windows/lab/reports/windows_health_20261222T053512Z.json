@@ -1,0 +1,72 @@
+{
+    "win1.lab.example.com": {
+        "host": "win1.lab.example.com",
+        "logging": {
+            "iis": false,
+            "openssh": false,
+            "windows_time": true
+        },
+        "services": {
+            "iis": {
+                "functional": true,
+                "install_method": "feature",
+                "installed": true,
+                "package": "Web-Server",
+                "running": true,
+                "service": "W3SVC"
+            },
+            "openssh": {
+                "functional": true,
+                "install_method": "capability",
+                "installed": true,
+                "package": "OpenSSH.Server~~~~0.0.1.0",
+                "running": true,
+                "service": "sshd"
+            },
+            "windows_time": {
+                "functional": true,
+                "install_method": "builtin",
+                "installed": true,
+                "package": "W32Time",
+                "running": true,
+                "service": "W32Time"
+            }
+        },
+        "timestamp": "2026-12-22T05:35:11.914987"
+    },
+    "win2.lab.example.com": {
+        "host": "win2.lab.example.com",
+        "logging": {
+            "iis": false,
+            "openssh": false,
+            "windows_time": true
+        },
+        "services": {
+            "iis": {
+                "functional": true,
+                "install_method": "feature",
+                "installed": true,
+                "package": "Web-Server",
+                "running": true,
+                "service": "W3SVC"
+            },
+            "openssh": {
+                "functional": true,
+                "install_method": "capability",
+                "installed": true,
+                "package": "OpenSSH.Server~~~~0.0.1.0",
+                "running": true,
+                "service": "sshd"
+            },
+            "windows_time": {
+                "functional": true,
+                "install_method": "builtin",
+                "installed": true,
+                "package": "W32Time",
+                "running": true,
+                "service": "W32Time"
+            }
+        },
+        "timestamp": "2026-12-22T05:35:11.926993"
+    }
+}

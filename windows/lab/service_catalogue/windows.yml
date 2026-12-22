@@ -1,0 +1,54 @@
+---
+service_catalogue:
+
+  iis:
+    deploy: true
+    install_method: feature
+    package: Web-Server
+    service: W3SVC
+    health:
+      type: http
+      url: http://127.0.0.1/
+      expected_status: 200
+    logging:
+      type: eventlog
+      channel: System
+      provider: Service Control Manager
+      message_contains: W3SVC
+      mandatory: false
+      freshness_minutes: 1440
+
+  openssh:
+    deploy: true
+    install_method: capability
+    package: OpenSSH.Server~~~~0.0.1.0
+    service: sshd
+    health:
+      type: tcp
+      host: 127.0.0.1
+      port: 22
+    logging:
+      type: eventlog
+      channel: System
+      provider: Service Control Manager
+      message_contains: sshd
+      mandatory: false
+      freshness_minutes: 1440 
+
+  windows_time:
+    deploy: true
+    install_method: builtin
+    package: W32Time
+    service: W32Time
+    health:
+      type: command
+      command: w32tm /query /status
+      expected_rc: 0
+    logging:
+      type: eventlog
+      channel: System
+      provider: Service Control Manager
+      message_contains: W32Time
+      mandatory: false
+      freshness_minutes: 1440
+

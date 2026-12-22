@@ -1,0 +1,70 @@
+[student@workstation lab]$ tree
+.
+├── @
+├── check_services.yml
+├── check_services.yml.bkp
+├── deploy_verify.yml
+├── inventory
+├── reports
+│   ├── windows_health_20261222T053512Z.json
+│   ├── windows_health_20261222T055148Z.html
+│   ├── windows_health_20261222T055148Z.json
+│   ├── windows_health_20261222T060324Z.html
+│   ├── windows_health_20261222T060324Z.json
+│   ├── windows_health_20261222T060903Z.html
+│   ├── windows_health_20261222T060903Z.json
+│   ├── windows_health_20261222T061307Z.html
+│   └── windows_health_20261222T061307Z.json
+├── roles
+│   ├── windows_deployment
+│   │   ├── README.md
+│   │   ├── defaults
+│   │   │   └── main.yml
+│   │   ├── files
+│   │   ├── handlers
+│   │   │   └── main.yml
+│   │   ├── meta
+│   │   │   └── main.yml
+│   │   ├── tasks
+│   │   │   ├── install.yml
+│   │   │   ├── install_one.yml
+│   │   │   ├── main.yml
+│   │   │   ├── service.yml
+│   │   │   ├── verify.yml
+│   │   │   └── verify.yml.bkp
+│   │   ├── templates
+│   │   ├── tests
+│   │   │   ├── inventory
+│   │   │   └── test.yml
+│   │   └── vars
+│   │       └── main.yml
+│   └── windows_health
+│       ├── README.md
+│       ├── defaults
+│       │   └── main.yml
+│       ├── files
+│       ├── handlers
+│       │   └── main.yml
+│       ├── meta
+│       │   └── main.yml
+│       ├── tasks
+│       │   ├── check_one.yml
+│       │   ├── check_one.yml.bkp
+│       │   ├── logging.yml
+│       │   ├── logging_check.yml
+│       │   ├── main.yml
+│       │   ├── report.yml
+│       │   └── report.yml.bkp
+│       ├── templates
+│       │   └── windows_health.html.j2
+│       ├── tests
+│       │   ├── inventory
+│       │   └── test.yml
+│       └── vars
+│           └── main.yml
+├── service_catalogue
+│   └── windows.yml
+└── {
+
+21 directories, 44 files
+[student@workstation lab]$

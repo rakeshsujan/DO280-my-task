@@ -1,0 +1,28 @@
+---
+- name: Install Windows feature
+  ansible.windows.win_feature:
+    name: "{{ service_item.value.package }}"
+    state: present
+  register: feature_install
+  when: service_item.value.install_method == 'feature'
+
+- name: Install Windows capability
+  ansible.windows.win_capability:
+    name: "{{ service_item.value.package }}"
+    state: present
+  register: capability_install
+  when: service_item.value.install_method == 'capability'
+
+- name: Validate installation method
+  ansible.builtin.assert:
+    that:
+      - service_item.value.install_method in
+        ['feature', 'capability', 'builtin']
+    fail_msg: "Unsupported installation method"
+
+- name: Reboot when required by installation
+  ansible.windows.win_reboot:
+  when: >-
+    (feature_install.reboot_required | default(false))
+    or
+    (capability_install.reboot_required | default(false))

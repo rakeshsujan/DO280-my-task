@@ -1,0 +1,8 @@
+---
+- name: Install selected components
+  ansible.builtin.include_tasks: install_one.yml
+  loop: "{{ service_catalogue | dict2items }}"
+  loop_control:
+    loop_var: service_item
+    label: "{{ service_item.key }}"
+  when: service_item.value.deploy | default(false) | bool

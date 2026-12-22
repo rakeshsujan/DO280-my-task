@@ -1,0 +1,6 @@
+---
+- name: Deploy and verify Windows service
+  hosts: windows
+  gather_facts: false
+  roles:
+    - windows_deployment

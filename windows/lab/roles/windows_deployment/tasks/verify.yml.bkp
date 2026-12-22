@@ -1,0 +1,26 @@
+---
+- name: Check deployed Windows services
+  ansible.windows.win_powershell:
+    script: |
+      $Ansible.Changed = $false
+      $svc = Get-Service -Name '{{ item.value.service }}' -ErrorAction SilentlyContinue
+      $Ansible.Result = @{
+        installed = ($null -ne $svc)
+        running = ($null -ne $svc -and $svc.Status -eq 'Running')
+      }
+  loop: "{{ service_catalogue | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  register: deployment_checks
+  when: item.value.deploy | default(false) | bool
+
+- name: Assert deployed services are running
+  ansible.builtin.assert:
+    that:
+      - item.result.installed | bool
+      - item.result.running | bool
+    fail_msg: "Deployment verification failed for {{ item.item.key }}"
+  loop: "{{ deployment_checks.results }}"
+  loop_control:
+    label: "{{ item.item.key }}"
+  when: not (item.skipped | default(false))

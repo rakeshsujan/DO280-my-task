@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Windows Infrastructure Health Report</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: Arial, sans-serif; background: #f3f6fa; color: #243247; margin: 0; padding: 24px; }
+  .container { max-width: 1300px; margin: auto; }
+  .header { background: #17365d; color: #fff; padding: 24px; border-radius: 10px; }
+  .header h1 { margin: 0 0 8px; }
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; margin: 20px 0; }
+  .legend span { padding: 8px 16px; border-radius: 8px; font-weight: bold; }
+  .pass { background: #d4edda; color: #155724; }
+  .fail { background: #f8d7da; color: #721c24; }
+  .missing { background: #fff3cd; color: #856404; }
+  .host { background: #fff; padding: 20px; margin: 22px 0; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+  .host h2 { margin-top: 0; color: #17365d; }
+  .wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th { background: #17365d; color: #fff; padding: 10px; text-align: left; }
+  td { padding: 10px; border: 1px solid #ddd; overflow-wrap: anywhere; }
+  tr.pass td, tr.fail td, tr.missing td { color: inherit; }
+  .status { font-weight: bold; }
+  .note { font-size: 13px; margin-top: 18px; color: #555; }
+  .host {
+      overflow-x: auto;
+  }
+  table {
+      width: 100%;
+      min-width: 1100px;
+      border-collapse: collapse;
+  }
+  th, td {
+      padding: 12px 14px;
+      vertical-align: middle;
+  }
+  td:first-child {
+      white-space: nowrap;
+  }
+  td:nth-child(2) {
+      min-width: 230px;
+      overflow-wrap: anywhere;
+  }
+  td:nth-child(7) {
+      min-width: 130px;
+  }
+  td:nth-child(8) {
+      min-width: 140px;
+  }
+  td:last-child {
+      min-width: 230px;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+<div class="header">
+  <h1>Windows Infrastructure Health Report</h1>
+  <p><strong>Report generated:</strong> 2026-12-22T06:13:07Z</p>
+  <p><strong>Hosts in inventory group:</strong> 3</p>
+</div>
+
+<div class="legend">
+  <span class="pass">GREEN: PASS</span>
+  <span class="fail">RED: FAIL / UNREACHABLE</span>
+  <span class="missing">YELLOW: NOT INSTALLED</span>
+</div>
+
+
+<div class="host">
+  <h2>Host: win1.lab.example.com</h2>
+
+  <p><strong>Collected:</strong> 2026-12-22T06:13:06.990499</p>
+  <div class="wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Service</th><th>Package</th><th>Install method</th>
+        <th>Installed</th><th>Running</th><th>Functional</th>
+        <th>Event Log</th><th>Status</th><th>Reason</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr class="pass">
+        <td>iis</td>
+        <td>Web-Server</td>
+        <td>feature</td>
+        <td>Yes</td>
+        <td>
+Yes        </td>
+        <td>
+Yes        </td>
+        <td>
+No (optional)        </td>
+        <td class="status">PASS</td>
+        <td>All mandatory checks passed</td>
+      </tr>
+      <tr class="pass">
+        <td>openssh</td>
+        <td>OpenSSH.Server~~~~0.0.1.0</td>
+        <td>capability</td>
+        <td>Yes</td>
+        <td>
+Yes        </td>
+        <td>
+Yes        </td>
+        <td>
+No (optional)        </td>
+        <td class="status">PASS</td>
+        <td>All mandatory checks passed</td>
+      </tr>
+      <tr class="pass">
+        <td>windows_time</td>
+        <td>W32Time</td>
+        <td>builtin</td>
+        <td>Yes</td>
+        <td>
+Yes        </td>
+        <td>
+Yes        </td>
+        <td>
+No (optional)        </td>
+        <td class="status">PASS</td>
+        <td>All mandatory checks passed</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+</div>
+
+
+<div class="host">
+  <h2>Host: win2.lab.example.com</h2>
+
+  <p><strong>Collected:</strong> 2026-12-22T06:13:06.999564</p>
+  <div class="wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Service</th><th>Package</th><th>Install method</th>
+        <th>Installed</th><th>Running</th><th>Functional</th>
+        <th>Event Log</th><th>Status</th><th>Reason</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr class="pass">
+        <td>iis</td>
+        <td>Web-Server</td>
+        <td>feature</td>
+        <td>Yes</td>
+        <td>
+Yes        </td>
+        <td>
+Yes        </td>
+        <td>
+No (optional)        </td>
+        <td class="status">PASS</td>
+        <td>All mandatory checks passed</td>
+      </tr>
+      <tr class="pass">
+        <td>openssh</td>
+        <td>OpenSSH.Server~~~~0.0.1.0</td>
+        <td>capability</td>
+        <td>Yes</td>
+        <td>
+Yes        </td>
+        <td>
+Yes        </td>
+        <td>
+No (optional)        </td>
+        <td class="status">PASS</td>
+        <td>All mandatory checks passed</td>
+      </tr>
+      <tr class="pass">
+        <td>windows_time</td>
+        <td>W32Time</td>
+        <td>builtin</td>
+        <td>Yes</td>
+        <td>
+Yes        </td>
+        <td>
+Yes        </td>
+        <td>
+No (optional)        </td>
+        <td class="status">PASS</td>
+        <td>All mandatory checks passed</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+</div>
+
+
+<div class="host">
+  <h2>Host: win-unreachable-test</h2>
+
+  <div class="fail" style="padding:16px; border-radius:8px;">
+    <strong>UNREACHABLE / COLLECTION FAILED</strong>
+    <p>No health data was collected from this host.</p>
+  </div>
+</div>
+
+
+<p class="note">
+  Event Log evidence marked optional does not affect the overall status.
+  Playbook B is read-only: it does not install, start or restart anything.
+</p>
+
+</div>
+</body>
+</html>
+

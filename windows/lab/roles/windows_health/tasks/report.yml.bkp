@@ -1,0 +1,12 @@
+---
+- name: Build per-host Windows health report
+  ansible.builtin.set_fact:
+    windows_health_report:
+      host: "{{ inventory_hostname }}"
+      timestamp: "{{ now(utc=true).isoformat() }}"
+      services: "{{ windows_service_results }}"
+      logging: "{{ windows_log_results }}"
+
+- name: Display Windows health report
+  ansible.builtin.debug:
+    var: windows_health_report

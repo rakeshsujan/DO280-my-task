@@ -1,0 +1,14 @@
+---
+- name: Load Windows service catalogue
+  ansible.builtin.include_vars:
+    file: "{{ playbook_dir }}/service_catalogue/windows.yml"
+
+- name: Install configured Windows components
+  ansible.builtin.import_tasks: install.yml
+
+- name: Enable and start configured services
+  ansible.builtin.import_tasks: service.yml
+
+- name: Verify deployed services
+  ansible.builtin.import_tasks: verify.yml
+

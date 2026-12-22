@@ -1,0 +1,15 @@
+---
+#Initialize logging results
+
+- name: Initialize Windows logging results
+  ansible.builtin.set_fact:
+    windows_log_results: {}
+
+# Execute generic logging checks
+
+- name: Execute configured Windows logging checks
+  ansible.builtin.include_tasks: logging_check.yml
+  loop: "{{ service_catalogue | dict2items }}"
+  loop_control:
+    loop_var: service_item
+    label: "{{ service_item.key }}"

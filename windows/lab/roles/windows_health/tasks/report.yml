@@ -1,0 +1,66 @@
+---
+- name: Initialize per-service status
+  ansible.builtin.set_fact:
+    windows_service_status: {}
+
+- name: Calculate per-service status
+  ansible.builtin.set_fact:
+    windows_service_status: >-
+      {{
+        windows_service_status | combine({
+          item.key: {
+            'log_evidence': log_ok,
+            'log_mandatory': log_mandatory,
+            'status': service_status,
+            'reason': service_reason
+          }
+        })
+      }}
+  vars:
+    log_ok: "{{ windows_log_results.get(item.key, false) | bool }}"
+    log_mandatory: "{{ service_catalogue[item.key].logging.mandatory | default(false) | bool }}"
+
+    failed_checks: >-
+      {{
+        ([] if (item.value.running | bool) else ['Service not running'])
+        +
+        ([] if (item.value.functional | bool) else ['Functional test failed'])
+        +
+        ([] if ((not log_mandatory) or log_ok) else ['Mandatory Event Log evidence not verified'])
+      }}
+
+    service_status: >-
+      {{
+        'NOT INSTALLED' if not (item.value.installed | bool)
+        else ('FAIL' if (failed_checks | length > 0) else 'PASS')
+      }}
+
+    service_reason: >-
+      {{
+        'Software not installed; further checks skipped'
+        if not (item.value.installed | bool)
+        else (
+          failed_checks | join('; ')
+          if (failed_checks | length > 0)
+          else 'All mandatory checks passed'
+        )
+      }}
+  loop: "{{ windows_service_results | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+# --------------------------------------------------
+# Build per-host report
+# --------------------------------------------------
+
+- name: Build per-host Windows health report
+  ansible.builtin.set_fact:
+    windows_health_report:
+      host: "{{ inventory_hostname }}"
+      timestamp: "{{ now(utc=true).isoformat() }}"
+      services: "{{ windows_service_results | combine(windows_service_status, recursive=true) }}"
+      logging: "{{ windows_log_results }}"
+
+- name: Display Windows health report
+  ansible.builtin.debug:
+    var: windows_health_report

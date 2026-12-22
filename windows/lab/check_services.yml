@@ -1,0 +1,99 @@
+---
+- name: Collect Windows service health
+  hosts: windows
+  gather_facts: false
+
+  roles:
+    - windows_health
+
+
+# ==================================================
+# PLAY 2: Consolidated JSON + HTML reports
+# ==================================================
+
+- name: Generate consolidated health reports
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  tasks:
+
+    - name: Generate report timestamps
+      ansible.builtin.set_fact:
+        report_timestamp: "{{ now(utc=true).strftime('%Y-%m-%dT%H:%M:%SZ') }}"
+        report_file_stamp: "{{ now(utc=true).strftime('%Y%m%dT%H%M%SZ') }}"
+
+    - name: Create report directory
+      ansible.builtin.file:
+        path: "{{ playbook_dir }}/reports"
+        state: directory
+        mode: '0750'
+
+    - name: Collect host reports for JSON
+      ansible.builtin.set_fact:
+        consolidated_json: >-
+          {{
+            consolidated_json | default({}) | combine({
+              item: hostvars[item].windows_health_report
+                    | default({'host': item, 'status': 'UNREACHABLE'})
+            })
+          }}
+      loop: "{{ groups['windows'] }}"
+
+    - name: Save consolidated JSON report
+      ansible.builtin.copy:
+        dest: "{{ playbook_dir }}/reports/windows_health_{{ report_file_stamp }}.json"
+        content: "{{ consolidated_json | to_nice_json }}"
+        mode: '0640'
+
+    - name: Generate consolidated HTML report
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/roles/windows_health/templates/windows_health.html.j2"
+        dest: "{{ playbook_dir }}/reports/windows_health_{{ report_file_stamp }}.html"
+        mode: '0640'
+
+    - name: Display report locations
+      ansible.builtin.debug:
+        msg:
+          - "{{ playbook_dir }}/reports/windows_health_{{ report_file_stamp }}.html"
+          - "{{ playbook_dir }}/reports/windows_health_{{ report_file_stamp }}.json"
+
+    # ----------------------------------------------
+    # Fail after the reports are saved
+    # ----------------------------------------------
+
+    - name: Initialize problem list
+      ansible.builtin.set_fact:
+        problems: []
+
+    - name: Record hosts without a health report
+      ansible.builtin.set_fact:
+        problems: "{{ problems + [item ~ ': UNREACHABLE or collection failed'] }}"
+      loop: "{{ groups['windows'] }}"
+      when: hostvars[item].windows_health_report is not defined
+
+    - name: Record services that did not pass
+      ansible.builtin.set_fact:
+        problems: >-
+          {{
+            problems +
+            ([item] | product(failed_keys) | map('join', ': ') | list)
+          }}
+      vars:
+        failed_keys: >-
+          {{
+            hostvars[item].windows_health_report.services
+            | dict2items
+            | rejectattr('value.status', 'equalto', 'PASS')
+            | map(attribute='key')
+            | list
+          }}
+      loop: "{{ groups['windows'] }}"
+      when: hostvars[item].windows_health_report is defined
+
+    - name: Fail when mandatory health checks did not pass
+      ansible.builtin.fail:
+        msg: >-
+          Health checks failed: {{ problems | join('; ') }}.
+          The HTML and JSON reports were saved.
+      when: problems | length > 0

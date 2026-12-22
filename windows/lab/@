@@ -1,0 +1,118 @@
+---
+- name: Initialize current service log result
+  ansible.builtin.set_fact:
+    windows_log_results: >-
+      {{
+        windows_log_results | combine({
+          service_item.key: false
+        })
+      }}
+
+- name: Validate Windows logging configuration
+  ansible.builtin.assert:
+    that:
+      - service_item.value.logging.type == 'eventlog'
+      - service_item.value.logging.channel is defined
+      - service_item.value.logging.freshness_minutes | int > 0
+    fail_msg: >-
+      Invalid logging configuration for {{ service_item.key }}
+  when: service_item.value.logging is defined
+
+- name: Inspect configured Windows Event Log
+  ansible.windows.win_powershell:
+    parameters:
+      Channel: "{{ service_item.value.logging.channel }}"
+      Provider: "{{ service_item.value.logging.provider | default('') }}"
+      MessageContains: "{{ service_item.value.logging.message_contains | default('') }}"
+      FreshnessMinutes: "{{ service_item.value.logging.freshness_minutes | int }}"
+
+    error_action: stop
+
+    script: |
+      param(
+        [string]$Channel,
+        [string]$Provider,
+        [string]$MessageContains,
+        [int]$FreshnessMinutes
+      )
+
+      $Ansible.Changed = $false
+
+      $found = $false
+      $startTime = (Get-Date).AddMinutes(-$FreshnessMinutes)
+
+      try {
+
+        $filter = @{
+          LogName = $Channel
+          StartTime = $startTime
+        }
+
+        if (-not [string]::IsNullOrWhiteSpace($Provider)) {
+          $filter.ProviderName = $Provider
+        }
+
+        $events = @(
+          Get-WinEvent `
+            -FilterHashtable $filter `
+            -MaxEvents 200 `
+            -ErrorAction Stop
+        )
+
+        foreach ($event in $events) {
+
+          if (
+            [string]::IsNullOrWhiteSpace($MessageContains) -or
+            $event.Message.Contains($MessageContains)
+          ) {
+            $found = $true
+            break
+          }
+        }
+
+      }
+      catch {
+        $found = $false
+      }
+
+      $Ansible.Result = @{
+        log_verified = [bool]$found
+        channel = $Channel
+        provider = $Provider
+      }
+
+  register: current_windows_log_check
+
+  when:
+    - service_item.value.logging is defined
+    - windows_service_results[service_item.key].installed | bool
+    - windows_service_results[service_item.key].running | bool
+
+- name: Store Windows logging verification result
+  ansible.builtin.set_fact:
+    windows_log_results: >-
+      {{
+        windows_log_results | combine({
+          service_item.key:
+            current_windows_log_check.result.log_verified
+            | default(false)
+            | bool
+        })
+      }}
+  when:
+    - current_windows_log_check is not skipped
+    - current_windows_log_check.result is defined
+
+- name: Display Windows logging verification
+  ansible.builtin.debug:
+    msg:
+      service: "{{ service_item.key }}"
+      log_verified: "{{ windows_log_results[service_item.key] }}"
+      mandatory: >-
+        {{
+          service_item.value.logging.mandatory
+          | default(false)
+          | bool
+          if service_item.value.logging is defined
+          else false
+        }}

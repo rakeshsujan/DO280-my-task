@@ -1,0 +1,64 @@
+---
+# Select only services marked for deployment
+- name: Build deployed service list
+  ansible.builtin.set_fact:
+    deployed_services: >-
+      {{
+        service_catalogue
+        | dict2items
+        | selectattr('value.deploy', 'defined')
+        | selectattr('value.deploy', 'equalto', true)
+        | list
+      }}
+
+# Initialize verification results
+- name: Initialize Windows verification results
+  ansible.builtin.set_fact:
+    windows_service_results: {}
+
+# Reuse the generic Windows health-check worker
+
+- name: Verify deployed Windows services
+  ansible.builtin.include_role:
+    name: windows_health
+    tasks_from: check_one.yml
+  loop: "{{ deployed_services }}"
+  loop_control:
+    loop_var: service_item
+    label: "{{ service_item.key }}"
+
+# Verify service installation, running state and functionality
+
+- name: Assert deployed Windows services are healthy
+  ansible.builtin.assert:
+    that:
+      - windows_service_results[item.key].installed | bool
+      - windows_service_results[item.key].running | bool
+      - windows_service_results[item.key].functional | bool
+
+    fail_msg: >-
+      Verification FAILED for {{ item.key }}.
+      Installed: {{ windows_service_results[item.key].installed }}
+      Running: {{ windows_service_results[item.key].running }}
+      Functional: {{ windows_service_results[item.key].functional }}
+
+    success_msg: >-
+      Verification PASSED for {{ item.key }}
+
+  loop: "{{ deployed_services }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+# Display consolidated deployment verification
+
+- name: Display Windows deployment verification summary
+  ansible.builtin.debug:
+    msg:
+      service: "{{ item.key }}"
+      installed: "{{ windows_service_results[item.key].installed }}"
+      running: "{{ windows_service_results[item.key].running }}"
+      functional: "{{ windows_service_results[item.key].functional }}"
+
+  loop: "{{ deployed_services }}"
+  loop_control:
+    label: "{{ item.key }}"

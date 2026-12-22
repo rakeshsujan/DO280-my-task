@@ -1,0 +1,30 @@
+---
+- name: Load Windows service catalogue
+  ansible.builtin.include_vars:
+    file: "{{ playbook_dir }}/service_catalogue/windows.yml"
+
+# Initialize monitoring results
+
+- name: Initialize monitoring results
+  ansible.builtin.set_fact:
+    windows_service_results: {}
+
+# Execute installation, running and functional checks
+
+- name: Check configured Windows services
+  ansible.builtin.include_tasks: check_one.yml
+  loop: "{{ service_catalogue | dict2items }}"
+  loop_control:
+    loop_var: service_item
+    label: "{{ service_item.key }}"
+
+# Execute logging verification
+
+- name: Perform Windows Event Log verification
+  ansible.builtin.import_tasks: logging.yml
+
+# Build final report
+
+- name: Build Windows health report
+  ansible.builtin.import_tasks: report.yml
+

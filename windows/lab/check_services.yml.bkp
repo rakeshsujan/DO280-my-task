@@ -1,0 +1,32 @@
+---
+- name: Collect Windows service health
+  hosts: windows
+  gather_facts: false
+  roles:
+    - windows_health
+
+- name: Generate consolidated health summary
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Create report directory
+      ansible.builtin.file:
+        path: "{{ playbook_dir }}/reports"
+        state: directory
+
+    - name: Save consolidated JSON report
+      ansible.builtin.copy:
+        dest: >-
+          {{ playbook_dir }}/reports/windows_health_{{
+          now(utc=true).strftime('%Y%m%dT%H%M%SZ') }}.json
+        content: >-
+          {{
+            dict(
+              groups['windows']
+              | zip(
+                  groups['windows']
+                  | map('extract', hostvars, 'windows_health_report')
+                  | list
+                )
+            ) | to_nice_json
+          }}

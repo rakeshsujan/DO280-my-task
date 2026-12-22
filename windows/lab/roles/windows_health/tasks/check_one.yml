@@ -1,0 +1,173 @@
+---
+- name: Validate supported installation and health methods
+  ansible.builtin.assert:
+    that:
+      - service_item.value.install_method in
+        ['feature', 'capability', 'builtin']
+      - service_item.value.health.type in
+        ['http', 'tcp', 'command']
+    fail_msg: >-
+      Unsupported installation or health method
+      for {{ service_item.key }}
+
+- name: Verify Windows installation, service and functionality
+  ansible.windows.win_powershell:
+    parameters:
+      PackageName: "{{ service_item.value.package }}"
+      ServiceName: "{{ service_item.value.service }}"
+      InstallMethod: "{{ service_item.value.install_method }}"
+      HealthType: "{{ service_item.value.health.type }}"
+      HealthJson: "{{ service_item.value.health | to_json }}"
+
+    error_action: stop
+
+    script: |
+      param(
+        [string]$PackageName,
+        [string]$ServiceName,
+        [string]$InstallMethod,
+        [string]$HealthType,
+        [string]$HealthJson
+      )
+
+      $Ansible.Changed = $false
+
+      $health = $HealthJson | ConvertFrom-Json
+
+      $installed = $false
+      $running = $false
+      $functional = $false
+
+      # ------------------------------------------
+      # Verify actual installation
+      # ------------------------------------------
+
+      switch ($InstallMethod) {
+
+        'feature' {
+          $feature = Get-WindowsFeature -Name $PackageName
+          $installed = (
+            $null -ne $feature -and
+            $feature.InstallState -eq 'Installed'
+          )
+        }
+
+        'capability' {
+          $capability = Get-WindowsCapability `
+            -Online `
+            -Name $PackageName
+
+          $installed = (
+            $null -ne $capability -and
+            $capability.State -eq 'Installed'
+          )
+        }
+
+        'builtin' {
+          $builtinService = Get-Service `
+            -Name $ServiceName `
+            -ErrorAction SilentlyContinue
+
+          $installed = $null -ne $builtinService
+        }
+      }
+
+      # ------------------------------------------
+      # Verify running status
+      # ------------------------------------------
+
+      if ($installed) {
+        $svc = Get-Service `
+          -Name $ServiceName `
+          -ErrorAction SilentlyContinue
+
+        $running = (
+          $null -ne $svc -and
+          $svc.Status -eq 'Running'
+        )
+      }
+
+      # ------------------------------------------
+      # Verify functionality
+      # ------------------------------------------
+
+      if ($running) {
+
+        try {
+
+          switch ($HealthType) {
+
+            'http' {
+              $response = Invoke-WebRequest `
+                -Uri $health.url `
+                -UseBasicParsing `
+                -TimeoutSec 5
+
+              $functional = (
+                [int]$response.StatusCode -eq
+                [int]$health.expected_status
+              )
+            }
+
+            'tcp' {
+              $client = New-Object System.Net.Sockets.TcpClient
+
+              try {
+                $connection = $client.BeginConnect(
+                  $health.host,
+                  [int]$health.port,
+                  $null,
+                  $null
+                )
+
+                $connected = $connection.AsyncWaitHandle.WaitOne(5000)
+
+                if ($connected) {
+                  $client.EndConnect($connection)
+                  $functional = $true
+                }
+              }
+              finally {
+                $client.Close()
+              }
+            }
+
+            'command' {
+              $output = & cmd.exe /c $health.command 2>&1
+
+              $functional = (
+                $LASTEXITCODE -eq
+                [int]$health.expected_rc
+              )
+            }
+          }
+
+        }
+        catch {
+          $functional = $false
+        }
+      }
+
+      # ------------------------------------------
+      # Return structured results
+      # ------------------------------------------
+
+      $Ansible.Result = @{
+        installed = [bool]$installed
+        running = [bool]$running
+        functional = [bool]$functional
+        install_method = $InstallMethod
+        package = $PackageName
+        service = $ServiceName
+      }
+
+  register: current_health_check
+
+- name: Store Windows service verification result
+  ansible.builtin.set_fact:
+    windows_service_results: >-
+      {{
+        windows_service_results | combine({
+          service_item.key: current_health_check.result
+        })
+      }}

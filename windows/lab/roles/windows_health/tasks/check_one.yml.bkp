@@ -1,0 +1,69 @@
+---
+- name: Inspect service and perform functional check
+  ansible.windows.win_powershell:
+    parameters:
+      ServiceName: "{{ service_item.value.service }}"
+      HealthType: "{{ service_item.value.health.type }}"
+      Health: "{{ service_item.value.health | to_json }}"
+    script: |
+      param(
+        [string]$ServiceName,
+        [string]$HealthType,
+        [string]$Health
+      )
+
+      $Ansible.Changed = $false
+      $config = $Health | ConvertFrom-Json
+      $svc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+
+      $installed = $null -ne $svc
+      $running = $installed -and $svc.Status -eq 'Running'
+      $functional = $false
+
+      if ($running) {
+        try {
+          switch ($HealthType) {
+            'http' {
+              $response = Invoke-WebRequest -Uri $config.url -UseBasicParsing -TimeoutSec 5
+              $functional = $response.StatusCode -eq $config.expected_status
+            }
+            'tcp' {
+              $client = New-Object System.Net.Sockets.TcpClient
+              try {
+                $connection = $client.BeginConnect($config.host, [int]$config.port, $null, $null)
+                $connected = $connection.AsyncWaitHandle.WaitOne(5000)
+                if ($connected) {
+                  $client.EndConnect($connection)
+                  $functional = $true
+                }
+              }
+              finally {
+                $client.Close()
+              }
+            }
+            'command' {
+              $output = & cmd.exe /c $config.command 2>&1
+              $functional = $LASTEXITCODE -eq [int]$config.expected_rc
+            }
+          }
+        }
+        catch {
+          $functional = $false
+        }
+      }
+
+      $Ansible.Result = @{
+        installed = $installed
+        running = $running
+        functional = $functional
+      }
+  register: current_health_check
+
+- name: Store service health result
+  ansible.builtin.set_fact:
+    windows_service_results: >-
+      {{
+        windows_service_results | combine({
+          service_item.key: current_health_check.result
+        })
+      }}
